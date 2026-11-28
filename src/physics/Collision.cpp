@@ -26,8 +26,11 @@ bool collideCircles(const Body& a, const Body& b, Manifold& m) {
 }
 
 bool collide(const Body& a, const Body& b, Manifold& m) {
-    // only circles for now
-    return collideCircles(a, b, m);
+    bool aCircle = std::holds_alternative<Circle>(a.shape);
+    bool bCircle = std::holds_alternative<Circle>(b.shape);
+    if (aCircle && bCircle) return collideCircles(a, b, m);
+    // TODO: boxes
+    return false;
 }
 
 } // namespace impulse

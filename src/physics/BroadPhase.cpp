@@ -3,12 +3,19 @@
 #include <algorithm>
 #include <cmath>
 
+#include "math/Mat22.hpp"
+
 namespace impulse {
 
 AABB computeAABB(const Body& b) {
     if (const auto* c = std::get_if<Circle>(&b.shape)) {
         Vec2 r{c->radius, c->radius};
         return {b.position - r, b.position + r};
+    }
+    if (const auto* box = std::get_if<Box>(&b.shape)) {
+        // extent of a rotated box along x and y is |R| * h
+        Vec2 ext = mabs(Mat22(b.angle)) * box->halfExtents;
+        return {b.position - ext, b.position + ext};
     }
     return {b.position, b.position};
 }

@@ -65,6 +65,7 @@ if(IMPULSE_BUILD_TESTS)
   enable_testing()
   add_executable(impulse_tests
     tests/test_vec2.cpp
+    tests/test_mat22.cpp
     tests/test_collision.cpp
     tests/test_world.cpp
     tests/test_broadphase.cpp

@@ -1,5 +1,6 @@
 #include <raylib.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -67,6 +68,23 @@ Color bodyColor(int index) {
         {255, 107, 129, 255}, {200, 160, 255, 255}, {255, 221, 89, 255},
     };
     return palette[static_cast<unsigned>(index) * 2654435761u % 6];
+}
+
+void drawBody(const Body& b, Color color) {
+    if (b.isStatic()) color = Color{90, 94, 104, 255};
+    if (const auto* c = std::get_if<Circle>(&b.shape)) {
+        float r = c->radius * kPixelsPerMeter;
+        Vector2 center = toScreen(b.position);
+        DrawCircleV(center, r, color);
+        // line from the center so you can see it spin
+        Vec2 edge = b.position + Vec2{std::cos(b.angle), std::sin(b.angle)} * c->radius;
+        DrawLineV(center, toScreen(edge), Color{0, 0, 0, 90});
+    } else if (const auto* box = std::get_if<Box>(&b.shape)) {
+        Vec2 h = box->halfExtents * kPixelsPerMeter;
+        Rectangle rect{toScreen(b.position).x, toScreen(b.position).y, 2.0f * h.x, 2.0f * h.y};
+        // screen y is flipped, so the rotation direction flips too
+        DrawRectanglePro(rect, {h.x, h.y}, -b.angle * RAD2DEG, color);
+    }
 }
 
 void drawContacts(const World& world) {
@@ -226,8 +244,7 @@ int main(int argc, char** argv) {
         const auto& bodies = world.bodies();
         for (size_t i = 0; i < bodies.size(); ++i) {
             const Body& b = bodies[i];
-            const auto& c = std::get<Circle>(b.shape);
-            DrawCircleV(toScreen(b.position), c.radius * kPixelsPerMeter, bodyColor(static_cast<int>(i)));
+            drawBody(b, bodyColor(static_cast<int>(i)));
         }
         if (flags.showContacts) drawContacts(world);
         if (throwState.dragging) {
