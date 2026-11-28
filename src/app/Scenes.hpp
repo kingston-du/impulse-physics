@@ -25,6 +25,7 @@ private:
 
     float rand(float lo, float hi);
     void resetWorld(World& world);
+    void addWalls(World& world);
 };
 
 } // namespace impulse

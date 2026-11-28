@@ -10,5 +10,7 @@ namespace impulse {
 bool collide(const Body& a, const Body& b, Manifold& m);
 
 bool collideCircles(const Body& a, const Body& b, Manifold& m);
+// a has to be the circle, b the box. normal points from circle to box.
+bool collideCircleBox(const Body& circle, const Body& box, Manifold& m);
 
 } // namespace impulse

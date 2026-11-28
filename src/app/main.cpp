@@ -189,7 +189,7 @@ struct MaxFinder {
         if (rowTimer > 0.5f) {
             rowTimer = 0.0f;
             const float r = 0.15f;
-            for (float x = 0.5f; x < worldSize.x - 0.5f; x += 2.2f * r) {
+            for (float x = 1.5f; x < worldSize.x - 1.5f; x += 2.2f * r) {
                 world.addBody(Body(Circle{r}, Vec2{x, worldSize.y - 1.0f}));
             }
         }
@@ -209,9 +209,8 @@ int main(int argc, char** argv) {
     const Vec2 worldSize{kScreenW / kPixelsPerMeter, kScreenH / kPixelsPerMeter};
     World world;
     Scenes scenes(worldSize);
-    scenes.load(opts.scene, world);
+    scenes.load(opts.findMax ? 0 : opts.scene, world);
     MaxFinder maxFinder;
-    if (opts.findMax) world.clear();
 
     float accumulator = 0.0f;
     ThrowState throwState;
