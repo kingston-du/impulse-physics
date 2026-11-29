@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 
@@ -136,4 +137,36 @@ TEST_CASE("same scene run twice is bit identical", "[world][determinism]") {
         REQUIRE(std::memcmp(&a.position, &b.position, sizeof(Vec2)) == 0);
         REQUIRE(std::memcmp(&a.velocity, &b.velocity, sizeof(Vec2)) == 0);
     }
+}
+
+TEST_CASE("box pyramid settles and stays put", "[world][stacking]") {
+    World w;
+    w.useBounds = false;
+    w.addBody(Body(Box{{20.0f, 0.5f}}, Vec2{0.0f, 0.5f}, 0.0f)); // static ground
+
+    // 6 rows, 21 boxes, placed exactly touching
+    const int base = 6;
+    for (int row = 0; row < base; ++row) {
+        for (int i = 0; i < base - row; ++i) {
+            float x = -0.5f * static_cast<float>(base - row - 1) + static_cast<float>(i);
+            float y = 1.5f + static_cast<float>(row);
+            Body b(Box{{0.5f, 0.5f}}, Vec2{x, y});
+            b.friction = 0.6f;
+            w.addBody(b);
+        }
+    }
+    std::vector<Vec2> start;
+    for (const Body& b : w.bodies()) start.push_back(b.position);
+
+    for (int i = 0; i < 120 * 10; ++i) w.step(kDt);
+
+    float maxMove = 0.0f, maxSpeed = 0.0f;
+    for (size_t i = 1; i < w.bodies().size(); ++i) {
+        const Body& b = w.bodies()[i];
+        maxMove = std::max(maxMove, length(b.position - start[i]));
+        maxSpeed = std::max(maxSpeed, length(b.velocity));
+    }
+    INFO("max move " << maxMove << " max speed " << maxSpeed);
+    REQUIRE(maxMove < 0.01f);  // less than a centimeter after 10 seconds
+    REQUIRE(maxSpeed < 0.01f);
 }

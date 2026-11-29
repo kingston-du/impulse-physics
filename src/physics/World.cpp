@@ -29,6 +29,7 @@ void World::step(float dt) {
 }
 
 void World::findContacts() {
+    oldContacts_.swap(contacts_);
     contacts_.clear();
     broadPhase.findPairs(bodies_, pairs_);
     stats_.pairsTested = broadPhase.pairsTested();
@@ -39,6 +40,35 @@ void World::findContacts() {
             m.a = p.a;
             m.b = p.b;
             contacts_.push_back(m);
+        }
+    }
+    if (warmStarting) matchOldContacts();
+}
+
+void World::matchOldContacts() {
+    // both lists are sorted by (a, b) because the broad phase sorts its
+    // pairs, so this is just a merge
+    size_t j = 0;
+    for (Manifold& m : contacts_) {
+        while (j < oldContacts_.size() &&
+               (oldContacts_[j].a < m.a || (oldContacts_[j].a == m.a && oldContacts_[j].b < m.b))) {
+            ++j;
+        }
+        if (j == oldContacts_.size()) break;
+        const Manifold& old = oldContacts_[j];
+        if (old.a != m.a || old.b != m.b) continue;
+
+        // same pair as last step. a contact point that barely moved is
+        // probably the same contact, so it starts with last step's impulse.
+        for (int i = 0; i < m.count; ++i) {
+            ContactPoint& c = m.contacts[i];
+            for (int k = 0; k < old.count; ++k) {
+                if (lengthSq(c.position - old.contacts[k].position) < kMatchDistSq) {
+                    c.normalImpulse = old.contacts[k].normalImpulse;
+                    c.tangentImpulse = old.contacts[k].tangentImpulse;
+                    break;
+                }
+            }
         }
     }
 }
@@ -82,8 +112,16 @@ void World::preStep() {
             float vn = dot(dv, n);
             c.velocityBias = vn < -restitutionThreshold ? -e * vn : 0.0f;
 
-            c.normalImpulse = 0.0f;
-            c.tangentImpulse = 0.0f;
+            // warm start: apply last step's impulse right away so the
+            // iterations start close to the answer instead of from zero
+            if (warmStarting) {
+                Vec2 P = n * c.normalImpulse + t * c.tangentImpulse;
+                A.applyImpulse(-P, c.rA);
+                B.applyImpulse(P, c.rB);
+            } else {
+                c.normalImpulse = 0.0f;
+                c.tangentImpulse = 0.0f;
+            }
         }
     }
 }

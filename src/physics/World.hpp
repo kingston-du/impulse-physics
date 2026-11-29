@@ -28,6 +28,9 @@ public:
     // tiny bit so contacts don't flicker on and off every frame.
     float penetrationSlop = 0.01f;
     float correctionPercent = 0.4f;
+    // reuse last step's impulses as the starting guess. this is what
+    // actually makes box stacks sit still.
+    bool warmStarting = true;
 
     // circles get clamped inside this box when enabled. stand in for real
     // walls until there's a static shape to collide with.
@@ -49,6 +52,7 @@ public:
 
 private:
     void findContacts();
+    void matchOldContacts();
     void integrateForces(float dt);
     void preStep();
     void solveVelocities();
@@ -59,6 +63,8 @@ private:
 
     std::vector<Body> bodies_;
     std::vector<Manifold> contacts_;
+    std::vector<Manifold> oldContacts_;
+    static constexpr float kMatchDistSq = 0.05f * 0.05f;
     std::vector<BodyPair> pairs_;
     StepStats stats_;
 };
