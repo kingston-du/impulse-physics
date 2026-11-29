@@ -125,8 +125,8 @@ void Scenes::dominoes(World& world) {
 }
 
 void Scenes::fireBall(World& world) {
-    Body b(Circle{1.2f}, Vec2{3.0f, 5.0f}, 4.0f);
-    b.velocity = {28.0f, 2.0f};
+    Body b(Circle{1.2f}, Vec2{3.0f, 8.0f}, 6.0f);
+    b.velocity = {30.0f, 4.0f};
     b.restitution = 0.2f;
     world.addBody(b);
 }

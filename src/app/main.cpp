@@ -163,6 +163,7 @@ struct Options {
     const char* recordDir = nullptr; // save every frame as a png here
     int maxFrames = 0;               // quit after this many frames (0 = never)
     bool findMax = false;            // keep adding balls until we drop below 60 fps
+    bool demo = false;               // scripted run used for the README gif
 };
 
 Options parseArgs(int argc, char** argv) {
@@ -173,6 +174,7 @@ Options parseArgs(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--record") && hasNext) o.recordDir = argv[++i];
         else if (!std::strcmp(argv[i], "--frames") && hasNext) o.maxFrames = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--find-max")) o.findMax = true;
+        else if (!std::strcmp(argv[i], "--demo")) o.demo = true;
     }
     return o;
 }
@@ -228,6 +230,7 @@ int main(int argc, char** argv) {
     const Vec2 worldSize{kScreenW / kPixelsPerMeter, kScreenH / kPixelsPerMeter};
     World world;
     Scenes scenes(worldSize);
+    if (opts.demo) opts.scene = 1;
     scenes.load(opts.findMax ? 0 : opts.scene, world);
     MaxFinder maxFinder;
 
@@ -237,6 +240,12 @@ int main(int argc, char** argv) {
     int frame = 0;
 
     while (!WindowShouldClose()) {
+        // demo: knock the pyramid over, then switch to the ball rain
+        if (opts.demo) {
+            if (frame == 60) scenes.fireBall(world);
+            if (frame == 300) scenes.load(2, world);
+        }
+
         handleMouse(world, throwState);
         handleKeys(world, scenes, flags);
 
