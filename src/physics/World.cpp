@@ -51,61 +51,96 @@ void World::integrateForces(float dt) {
     }
 }
 
-void World::solveVelocities() {
-    // sequential impulses: go over every contact a few times so the
-    // impulses can propagate through stacks and piles
-    for (int it = 0; it < iterations; ++it) {
-        for (const Manifold& m : contacts_) {
-            resolveContact(m);
+void World::preStep() {
+    // stuff that doesn't change during the iterations gets computed once
+    for (Manifold& m : contacts_) {
+        Body& A = bodies_[m.a];
+        Body& B = bodies_[m.b];
+        const Vec2 n = m.normal;
+        const Vec2 t = cross(n, 1.0f);
+        const float e = std::min(A.restitution, B.restitution);
+
+        for (int i = 0; i < m.count; ++i) {
+            ContactPoint& c = m.contacts[i];
+            c.rA = c.position - A.position;
+            c.rB = c.position - B.position;
+
+            float rnA = cross(c.rA, n);
+            float rnB = cross(c.rB, n);
+            float kn = A.invMass + B.invMass + rnA * rnA * A.invInertia + rnB * rnB * B.invInertia;
+            c.normalMass = kn > 0.0f ? 1.0f / kn : 0.0f;
+
+            float rtA = cross(c.rA, t);
+            float rtB = cross(c.rB, t);
+            float kt = A.invMass + B.invMass + rtA * rtA * A.invInertia + rtB * rtB * B.invInertia;
+            c.tangentMass = kt > 0.0f ? 1.0f / kt : 0.0f;
+
+            // bounce is based on the closing speed before the solver runs,
+            // otherwise later iterations would see an already fixed velocity
+            Vec2 dv = (B.velocity + cross(B.angularVelocity, c.rB)) -
+                      (A.velocity + cross(A.angularVelocity, c.rA));
+            float vn = dot(dv, n);
+            c.velocityBias = vn < -restitutionThreshold ? -e * vn : 0.0f;
+
+            c.normalImpulse = 0.0f;
+            c.tangentImpulse = 0.0f;
         }
     }
 }
 
-void World::resolveContact(const Manifold& m) {
+void World::solveVelocities() {
+    preStep();
+    // sequential impulses: go over every contact a few times so the
+    // impulses can propagate through stacks and piles
+    for (int it = 0; it < iterations; ++it) {
+        for (Manifold& m : contacts_) {
+            solveContact(m);
+        }
+    }
+}
+
+void World::solveContact(Manifold& m) {
     Body& A = bodies_[m.a];
     Body& B = bodies_[m.b];
     const Vec2 n = m.normal;
+    const Vec2 t = cross(n, 1.0f);
+    const float mu = std::sqrt(A.friction * B.friction);
 
     for (int i = 0; i < m.count; ++i) {
-        Vec2 rA = m.contacts[i].position - A.position;
-        Vec2 rB = m.contacts[i].position - B.position;
+        ContactPoint& c = m.contacts[i];
 
-        // velocity of the contact point on B relative to A
-        Vec2 dv = (B.velocity + cross(B.angularVelocity, rB)) -
-                  (A.velocity + cross(A.angularVelocity, rA));
+        // normal impulse
+        Vec2 dv = (B.velocity + cross(B.angularVelocity, c.rB)) -
+                  (A.velocity + cross(A.angularVelocity, c.rA));
         float vn = dot(dv, n);
-        if (vn > 0.0f) continue; // already separating
+        float dPn = c.normalMass * (-vn + c.velocityBias);
 
-        float e = std::min(A.restitution, B.restitution);
-        if (-vn < restitutionThreshold) e = 0.0f;
+        // clamp the running total, not this iteration's piece. a single
+        // iteration is allowed to pull back some of what earlier ones pushed,
+        // the total just can't go negative (contacts only push).
+        float old = c.normalImpulse;
+        c.normalImpulse = std::max(old + dPn, 0.0f);
+        dPn = c.normalImpulse - old;
 
-        float rnA = cross(rA, n);
-        float rnB = cross(rB, n);
-        float k = A.invMass + B.invMass + rnA * rnA * A.invInertia + rnB * rnB * B.invInertia;
-        if (k <= 0.0f) continue;
+        Vec2 Pn = n * dPn;
+        A.applyImpulse(-Pn, c.rA);
+        B.applyImpulse(Pn, c.rB);
 
-        float j = -(1.0f + e) * vn / k;
-        Vec2 impulse = n * j;
-        A.applyImpulse(-impulse, rA);
-        B.applyImpulse(impulse, rB);
+        // friction impulse
+        dv = (B.velocity + cross(B.angularVelocity, c.rB)) -
+             (A.velocity + cross(A.angularVelocity, c.rA));
+        float vt = dot(dv, t);
+        float dPt = c.tangentMass * (-vt);
 
-        // friction. recompute the relative velocity since it just changed
-        dv = (B.velocity + cross(B.angularVelocity, rB)) -
-             (A.velocity + cross(A.angularVelocity, rA));
-        Vec2 t = normalize(dv - n * dot(dv, n));
-        float rtA = cross(rA, t);
-        float rtB = cross(rB, t);
-        float kt = A.invMass + B.invMass + rtA * rtA * A.invInertia + rtB * rtB * B.invInertia;
-        if (kt <= 0.0f) continue;
+        // coulomb: total friction stays inside mu * total normal impulse
+        float maxPt = mu * c.normalImpulse;
+        old = c.tangentImpulse;
+        c.tangentImpulse = std::clamp(old + dPt, -maxPt, maxPt);
+        dPt = c.tangentImpulse - old;
 
-        float jt = -dot(dv, t) / kt;
-        // coulomb: friction can't be stronger than mu times the normal force
-        float mu = std::sqrt(A.friction * B.friction);
-        jt = std::clamp(jt, -mu * j, mu * j);
-
-        Vec2 frictionImpulse = t * jt;
-        A.applyImpulse(-frictionImpulse, rA);
-        B.applyImpulse(frictionImpulse, rB);
+        Vec2 Pt = t * dPt;
+        A.applyImpulse(-Pt, c.rA);
+        B.applyImpulse(Pt, c.rB);
     }
 }
 

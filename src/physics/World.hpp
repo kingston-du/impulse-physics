@@ -50,8 +50,9 @@ public:
 private:
     void findContacts();
     void integrateForces(float dt);
+    void preStep();
     void solveVelocities();
-    void resolveContact(const Manifold& m);
+    void solveContact(Manifold& m);
     void integrateVelocities(float dt);
     void correctPositions();
     void enforceBounds();
