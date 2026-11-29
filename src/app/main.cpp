@@ -36,6 +36,7 @@ float randRange(float lo, float hi) {
 // drag to throw: press sets the spawn point, release sets the velocity
 struct ThrowState {
     bool dragging = false;
+    bool box = false;
     Vec2 start;
 };
 
@@ -43,15 +44,21 @@ constexpr float kThrowScale = 3.0f;
 
 void handleMouse(World& world, ThrowState& t) {
     Vec2 mouse = toWorld(GetMousePosition());
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        t.dragging = true;
-        t.start = mouse;
+    // left button spawns circles, right button spawns boxes
+    for (int button : {MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT}) {
+        if (!t.dragging && IsMouseButtonPressed(button)) {
+            t.dragging = true;
+            t.box = button == MOUSE_BUTTON_RIGHT;
+            t.start = mouse;
+        }
     }
-    if (t.dragging && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+    int held = t.box ? MOUSE_BUTTON_RIGHT : MOUSE_BUTTON_LEFT;
+    if (t.dragging && IsMouseButtonReleased(held)) {
         t.dragging = false;
-        Body b(Circle{randRange(0.4f, 1.0f)}, t.start);
+        Body b = t.box ? Body(Box{{randRange(0.4f, 1.0f), randRange(0.4f, 1.0f)}}, t.start)
+                       : Body(Circle{randRange(0.4f, 1.0f)}, t.start);
         b.velocity = (mouse - t.start) * kThrowScale;
-        b.restitution = 0.5f;
+        b.restitution = 0.3f;
         world.addBody(b);
     }
 }
