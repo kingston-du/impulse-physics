@@ -36,6 +36,15 @@ void Scenes::load(int id, World& world) {
     case 0:
         // just the walls, used by --find-max
         break;
+    case 1:
+        pyramid(world);
+        break;
+    case 3:
+        cradle(world);
+        break;
+    case 4:
+        dominoes(world);
+        break;
     case 2:
         // 2000 balls, dropped in a few at a time from the top
         toSpawn_ = 2000;
@@ -60,6 +69,68 @@ void Scenes::load(int id, World& world) {
     }
 }
 
+void Scenes::pyramid(World& world) {
+    // 6 rows = 21 boxes, sitting exactly on the floor (floor top is y = 1)
+    const int base = 6;
+    const float h = 1.0f;
+    const float cx = size_.x * 0.5f;
+    for (int row = 0; row < base; ++row) {
+        for (int i = 0; i < base - row; ++i) {
+            float x = cx + 2.0f * h * (static_cast<float>(i) - 0.5f * static_cast<float>(base - row - 1));
+            float y = 1.0f + h + 2.0f * h * static_cast<float>(row);
+            Body b(Box{{h, h}}, Vec2{x, y});
+            b.friction = 0.6f;
+            b.restitution = 0.1f;
+            world.addBody(b);
+        }
+    }
+}
+
+void Scenes::cradle(World& world) {
+    // no joints yet, so this is a cradle lying on a frictionless floor. the
+    // small gaps matter: with the balls exactly touching, the solver treats
+    // the whole row as one contact island and everything moves together
+    // instead of the momentum hopping ball to ball.
+    const float r = 1.0f;
+    const float gap = 0.05f;
+    const float y = 1.0f + r;
+    float x = size_.x * 0.5f - 2.0f * (2.0f * r + gap);
+    for (int i = 0; i < 5; ++i) {
+        Body b(Circle{r}, Vec2{x, y});
+        b.friction = 0.0f;
+        b.restitution = 1.0f;
+        world.addBody(b);
+        x += 2.0f * r + gap;
+    }
+    Body striker(Circle{r}, Vec2{size_.x * 0.5f - 14.0f, y});
+    striker.velocity = {6.0f, 0.0f};
+    striker.friction = 0.0f;
+    striker.restitution = 1.0f;
+    world.addBody(striker);
+}
+
+void Scenes::dominoes(World& world) {
+    const Vec2 h{0.15f, 1.2f};
+    const float spacing = 1.5f;
+    for (int i = 0; i < 30; ++i) {
+        Body d(Box{h}, Vec2{8.0f + spacing * static_cast<float>(i), 1.0f + h.y});
+        d.friction = 0.5f;
+        d.restitution = 0.0f;
+        world.addBody(d);
+    }
+    // give the first one a little push near the top
+    Body ball(Circle{0.4f}, Vec2{4.0f, 1.0f + 2.0f * h.y});
+    ball.velocity = {6.0f, 0.0f};
+    world.addBody(ball);
+}
+
+void Scenes::fireBall(World& world) {
+    Body b(Circle{1.2f}, Vec2{3.0f, 5.0f}, 4.0f);
+    b.velocity = {28.0f, 2.0f};
+    b.restitution = 0.2f;
+    world.addBody(b);
+}
+
 void Scenes::update(World& world) {
     if (toSpawn_ <= 0) return;
     for (int i = 0; i < 8 && toSpawn_ > 0; ++i, --toSpawn_) {
@@ -73,7 +144,10 @@ void Scenes::update(World& world) {
 const char* Scenes::name() const {
     switch (current_) {
     case 0: return "empty";
+    case 1: return "pyramid";
     case 2: return "ball rain";
+    case 3: return "newton's cradle";
+    case 4: return "dominoes";
     case 5: return "stress test";
     default: return "?";
     }

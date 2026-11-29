@@ -14,6 +14,9 @@ public:
     void load(int id, World& world);
     void update(World& world);
 
+    // shoots a heavy ball in from the left wall (B key, and the gif demo)
+    void fireBall(World& world);
+
     int current() const { return current_; }
     const char* name() const;
 
@@ -26,6 +29,9 @@ private:
     float rand(float lo, float hi);
     void resetWorld(World& world);
     void addWalls(World& world);
+    void pyramid(World& world);
+    void cradle(World& world);
+    void dominoes(World& world);
 };
 
 } // namespace impulse

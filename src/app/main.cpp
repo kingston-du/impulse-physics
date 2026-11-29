@@ -66,6 +66,8 @@ void handleMouse(World& world, ThrowState& t) {
 struct DebugFlags {
     bool showContacts = false;
     bool showGrid = false;
+    bool paused = false;
+    bool stepOnce = false;
 };
 
 // a few colors to pick from so piles don't look like one blue blob
@@ -131,11 +133,21 @@ void drawHud(const World& world, const Scenes& scenes, bool recording) {
     DrawText(TextFormat("scene %d: %s", scenes.current(), scenes.name()), 20, 152, 18, RAYWHITE);
 }
 
+void drawHelp(bool paused) {
+    const char* help = "LMB circle  RMB box  (drag to throw)  B cannonball  1-5 scenes  R reset  "
+                       "F1 contacts  F2 grid  F3 broad phase  SPACE pause  . step";
+    DrawText(help, 10, kScreenH - 22, 14, Color{200, 200, 200, 160});
+    if (paused) DrawText("PAUSED", kScreenW / 2 - 50, 20, 28, YELLOW);
+}
+
 void handleKeys(World& world, Scenes& scenes, DebugFlags& flags) {
     for (int k = 1; k <= 5; ++k) {
         if (IsKeyPressed(KEY_ONE + k - 1)) scenes.load(k, world);
     }
     if (IsKeyPressed(KEY_R)) scenes.load(scenes.current(), world);
+    if (IsKeyPressed(KEY_B)) scenes.fireBall(world);
+    if (IsKeyPressed(KEY_SPACE)) flags.paused = !flags.paused;
+    if (IsKeyPressed(KEY_PERIOD) && flags.paused) flags.stepOnce = true;
     if (IsKeyPressed(KEY_F1)) flags.showContacts = !flags.showContacts;
     if (IsKeyPressed(KEY_F2)) flags.showGrid = !flags.showGrid;
     if (IsKeyPressed(KEY_F3)) {
@@ -238,6 +250,16 @@ int main(int argc, char** argv) {
         if (opts.findMax && maxFinder.update(world, worldSize, GetFrameTime())) break;
         accumulator += frameTime;
 
+        if (flags.paused) {
+            // don't let time pile up while paused, or unpausing would run a
+            // bunch of steps at once
+            accumulator = 0.0f;
+            if (flags.stepOnce) {
+                scenes.update(world);
+                world.step(kDt);
+                flags.stepOnce = false;
+            }
+        }
         while (accumulator >= kDt) {
             scenes.update(world);
             world.step(kDt);
@@ -257,6 +279,7 @@ int main(int argc, char** argv) {
             DrawLineEx(toScreen(throwState.start), GetMousePosition(), 2.0f, YELLOW);
         }
         drawHud(world, scenes, opts.recordDir != nullptr);
+        if (!opts.recordDir) drawHelp(flags.paused);
         EndDrawing();
 
         ++frame;
