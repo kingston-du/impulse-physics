@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 
 #include "physics/Collision.hpp"
 
@@ -87,6 +88,24 @@ void World::resolveContact(const Manifold& m) {
         Vec2 impulse = n * j;
         A.applyImpulse(-impulse, rA);
         B.applyImpulse(impulse, rB);
+
+        // friction. recompute the relative velocity since it just changed
+        dv = (B.velocity + cross(B.angularVelocity, rB)) -
+             (A.velocity + cross(A.angularVelocity, rA));
+        Vec2 t = normalize(dv - n * dot(dv, n));
+        float rtA = cross(rA, t);
+        float rtB = cross(rB, t);
+        float kt = A.invMass + B.invMass + rtA * rtA * A.invInertia + rtB * rtB * B.invInertia;
+        if (kt <= 0.0f) continue;
+
+        float jt = -dot(dv, t) / kt;
+        // coulomb: friction can't be stronger than mu times the normal force
+        float mu = std::sqrt(A.friction * B.friction);
+        jt = std::clamp(jt, -mu * j, mu * j);
+
+        Vec2 frictionImpulse = t * jt;
+        A.applyImpulse(-frictionImpulse, rA);
+        B.applyImpulse(frictionImpulse, rB);
     }
 }
 

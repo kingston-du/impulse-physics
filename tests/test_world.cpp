@@ -105,6 +105,8 @@ TEST_CASE("kinetic energy barely drifts with restitution 1", "[world][conservati
     w.boundsMin = {0.0f, 0.0f};
     w.boundsMax = {44.0f, 30.0f};
     fillWithCircles(w, 40, 99);
+    // friction is supposed to eat energy, so turn it off for this one
+    for (Body& b : w.bodies()) b.friction = 0.0f;
 
     double e0 = kineticEnergy(w);
     for (int i = 0; i < 10000; ++i) w.step(kDt);
